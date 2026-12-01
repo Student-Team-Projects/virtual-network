@@ -31,13 +31,11 @@ pub enum DhtEvent {
     RoutingUpdated { peer: PeerId, addresses: Vec<Multiaddr> },
 }
 
-pub struct AminoDht {
-    bootstrapped: bool,
-}
+pub struct AminoDht;
 
 impl AminoDht {
     pub fn new() -> Self {
-        Self { bootstrapped: false }
+        Self
     }
 
     /// Seeds Kademlia with public Amino bootstrap nodes and triggers routing table population.
