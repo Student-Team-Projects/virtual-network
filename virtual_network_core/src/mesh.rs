@@ -39,7 +39,7 @@ pub enum MeshEvent<MeshPeerLink: PeerLink> {
 }
 
 #[async_trait]
-pub trait Mesh {
+pub trait Mesh: Send {
     type MeshPeerLink: PeerLink + 'static;
 
     /// Joins the network and starts discovering peers in the background.

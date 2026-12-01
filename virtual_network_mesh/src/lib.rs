@@ -1,6 +1,6 @@
 mod dht;
 mod discovery;
-pub mod link;
+mod link;
 mod mesh;
 pub mod mock_link;
 

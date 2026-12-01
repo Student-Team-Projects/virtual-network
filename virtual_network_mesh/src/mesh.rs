@@ -53,7 +53,15 @@ impl Mesh {
     fn new_swarm() -> anyhow::Result<Swarm<MeshBehaviour>> {
         let mut swarm = SwarmBuilder::with_new_identity()
             .with_tokio()
-            .with_tcp(tcp::Config::default(), noise::Config::new, yamux::Config::default)?
+            .with_tcp(
+                tcp::Config::default().nodelay(true),
+                // `nodelay` avoids an extra Nagle's algorithm delay when small TCP packets are sent
+                // over the virtual network tunel.
+                // Host applications can still decide to use Nagle's algorithm in the tunneled TCP
+                // connection.
+                noise::Config::new,
+                yamux::Config::default,
+            )?
             .with_quic()
             .with_dns()?
             // .with_relay_client(noise::Config::new, yamux::Config::default)?
@@ -75,6 +83,9 @@ impl Mesh {
 
         let ipv6_tcp =
             Multiaddr::empty().with(Protocol::Ip6(Ipv6Addr::UNSPECIFIED)).with(Protocol::Tcp(0));
+
+        // TODO: Do not fail if at least one `listen_on` succeeded.
+        //       This is especially important when IPv6 is disabled.
 
         swarm.listen_on(ipv4_quic)?;
         swarm.listen_on(ipv6_quic)?;

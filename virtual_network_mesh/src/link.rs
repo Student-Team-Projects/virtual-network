@@ -11,7 +11,7 @@ pub struct PeerLink {
 }
 
 impl PeerLink {
-    pub fn new(
+    pub(crate) fn new(
         name: String,
         virtual_ipv4: Ipv4Addr,
         outbound_tx: mpsc::Sender<Vec<u8>>,

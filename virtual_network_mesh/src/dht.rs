@@ -15,7 +15,7 @@ const AMINO_BOOTSTRAP_NODES: &[&str] = &[
     "/ip4/104.131.131.82/udp/4001/quic-v1/p2p/QmaCpDMGvV2BGHeYERUEnRQAwe3N8SzbUtfsmvsqQLuvuJ",
 ];
 
-fn try_parse_multiaddr(addr: &&str) -> Option<(PeerId, Multiaddr)> {
+fn try_parse_multiaddr(addr: &str) -> Option<(PeerId, Multiaddr)> {
     let addr = addr.parse::<Multiaddr>().ok()?;
     let Some(Protocol::P2p(peer_id)) = addr.iter().last() else {
         return None;
