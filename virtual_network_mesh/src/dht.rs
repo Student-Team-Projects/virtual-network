@@ -26,17 +26,9 @@ fn try_parse_multiaddr(addr: &&str) -> Option<(PeerId, Multiaddr)> {
 pub enum DhtEvent {
     BootstrapCompleted,
     BootstrapFailed(String),
-    ProvidersFound {
-        key: Vec<u8>,
-        providers: HashSet<PeerId>,
-    },
-    ProvideSuccess {
-        key: Vec<u8>,
-    },
-    RoutingUpdated {
-        peer: PeerId,
-        addresses: Vec<Multiaddr>,
-    },
+    ProvidersFound { key: Vec<u8>, providers: HashSet<PeerId> },
+    ProvideSuccess { key: Vec<u8> },
+    RoutingUpdated { peer: PeerId, addresses: Vec<Multiaddr> },
 }
 
 pub struct AminoDht {
@@ -45,19 +37,16 @@ pub struct AminoDht {
 
 impl AminoDht {
     pub fn new() -> Self {
-        Self {
-            bootstrapped: false,
-        }
+        Self { bootstrapped: false }
     }
 
     /// Seeds Kademlia with public Amino bootstrap nodes and triggers routing table population.
     pub fn bootstrap(&mut self, kademlia: &mut kad::Behaviour<MemoryStore>) -> anyhow::Result<()> {
-        AMINO_BOOTSTRAP_NODES
-            .iter()
-            .filter_map(|addr| try_parse_multiaddr(addr))
-            .for_each(|(peer_id, addr)| {
+        AMINO_BOOTSTRAP_NODES.iter().filter_map(|addr| try_parse_multiaddr(addr)).for_each(
+            |(peer_id, addr)| {
                 kademlia.add_address(&peer_id, addr);
-            });
+            },
+        );
         kademlia.bootstrap()?;
         Ok(())
     }
@@ -83,12 +72,9 @@ impl AminoDht {
     /// Translate a raw Kademlia event into `DhtEvent`
     pub fn handle_event(&mut self, event: kad::Event) -> Option<DhtEvent> {
         match event {
-            kad::Event::RoutingUpdated {
-                peer, addresses, ..
-            } => Some(DhtEvent::RoutingUpdated {
-                peer,
-                addresses: addresses.into_vec(),
-            }),
+            kad::Event::RoutingUpdated { peer, addresses, .. } => {
+                Some(DhtEvent::RoutingUpdated { peer, addresses: addresses.into_vec() })
+            }
             kad::Event::OutboundQueryProgressed {
                 result: kad::QueryResult::Bootstrap(res),
                 ..
@@ -110,10 +96,7 @@ impl AminoDht {
                         ..
                     })),
                 ..
-            } => Some(DhtEvent::ProvidersFound {
-                key: key.to_vec(),
-                providers,
-            }),
+            } => Some(DhtEvent::ProvidersFound { key: key.to_vec(), providers }),
             kad::Event::OutboundQueryProgressed {
                 result: kad::QueryResult::StartProviding(Ok(kad::AddProviderOk { key })),
                 ..

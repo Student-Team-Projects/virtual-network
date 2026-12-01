@@ -1,6 +1,6 @@
-use std::net::Ipv4Addr;
 use async_trait::async_trait;
-use tokio::sync::{mpsc, Mutex};
+use std::net::Ipv4Addr;
+use tokio::sync::{Mutex, mpsc};
 use virtual_network_core::RECV_BUFFER_SIZE;
 
 pub struct PeerLink {
@@ -17,12 +17,7 @@ impl PeerLink {
         outbound_tx: mpsc::Sender<Vec<u8>>,
         inbound_rx: mpsc::Receiver<Vec<u8>>,
     ) -> Self {
-        Self {
-            name,
-            virtual_ipv4,
-            outbound_tx,
-            inbound_rx: Mutex::new(inbound_rx),
-        }
+        Self { name, virtual_ipv4, outbound_tx, inbound_rx: Mutex::new(inbound_rx) }
     }
 }
 

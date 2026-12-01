@@ -34,8 +34,8 @@ impl Mesh {
         let identify_config =
             // TODO: Review `protocol_version` here:
             identify::Config::new("/virtual-network/1.0.0".to_string(), keypair.public())
-              // Avoid sharing own addresses to unauthenticated peers
-              .with_hide_listen_addrs(true);
+                // Avoid sharing own addresses to unauthenticated peers
+                .with_hide_listen_addrs(true);
         let identify = identify::Behaviour::new(identify_config);
         let ping = ping::Behaviour::new(ping::Config::default());
 
@@ -45,11 +45,7 @@ impl Mesh {
     fn new_swarm() -> anyhow::Result<Swarm<MeshBehaviour>> {
         let mut swarm = SwarmBuilder::with_new_identity()
             .with_tokio()
-            .with_tcp(
-                tcp::Config::default(),
-                noise::Config::new,
-                yamux::Config::default,
-            )?
+            .with_tcp(tcp::Config::default(), noise::Config::new, yamux::Config::default)?
             .with_quic()
             .with_dns()?
             // .with_relay_client(noise::Config::new, yamux::Config::default)?
@@ -66,13 +62,11 @@ impl Mesh {
             .with(Protocol::Udp(0))
             .with(Protocol::QuicV1);
 
-        let ipv4_tcp = Multiaddr::empty()
-            .with(Protocol::Ip4(Ipv4Addr::UNSPECIFIED))
-            .with(Protocol::Tcp(0));
+        let ipv4_tcp =
+            Multiaddr::empty().with(Protocol::Ip4(Ipv4Addr::UNSPECIFIED)).with(Protocol::Tcp(0));
 
-        let ipv6_tcp = Multiaddr::empty()
-            .with(Protocol::Ip6(Ipv6Addr::UNSPECIFIED))
-            .with(Protocol::Tcp(0));
+        let ipv6_tcp =
+            Multiaddr::empty().with(Protocol::Ip6(Ipv6Addr::UNSPECIFIED)).with(Protocol::Tcp(0));
 
         swarm.listen_on(ipv4_quic)?;
         swarm.listen_on(ipv6_quic)?;
@@ -131,12 +125,7 @@ impl virtual_network_core::mesh::Mesh for Mesh {
             }
         });
 
-        Ok((
-            Mesh {
-                shutdown: Some(shutdown_tx),
-            },
-            event_rx,
-        ))
+        Ok((Mesh { shutdown: Some(shutdown_tx) }, event_rx))
     }
 }
 
