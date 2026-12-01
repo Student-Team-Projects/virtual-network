@@ -17,7 +17,6 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::{debug, error, info, warn};
 use virtual_network_core::mesh::{MeshConfig, MeshEvent};
 
-use crate::discovery::PeerDiscovery;
 use crate::link::PeerLink;
 
 #[derive(NetworkBehaviour)]
@@ -121,8 +120,6 @@ impl virtual_network_core::mesh::Mesh for Mesh {
         let shutdown = CancellationToken::new();
         let shutdown_guard = shutdown.clone().drop_guard();
         let (event_tx, event_rx) = mpsc::channel(64);
-
-        let mut _peer_discovery = PeerDiscovery::new(&config.secret);
 
         let task = tokio::spawn(async move {
             let _event_tx = event_tx;
