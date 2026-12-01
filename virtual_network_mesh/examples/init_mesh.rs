@@ -1,10 +1,18 @@
 use std::net::Ipv4Addr;
+use tracing::info;
+use tracing_subscriber::EnvFilter;
 use virtual_network_core::mesh::{Mesh, MeshConfig, MeshEvent, PeerLink};
 use virtual_network_mesh::Mesh as VirtualMesh;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    println!("Initializing virtual network mesh...");
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .init();
+
+    info!("Initializing virtual network mesh...");
 
     let config = MeshConfig {
         secret: "my-secret-network".to_string(),
@@ -14,24 +22,24 @@ async fn main() -> anyhow::Result<()> {
 
     let (mesh, mut event_rx) = VirtualMesh::join(config)?;
 
-    println!("Mesh initialized! Listening for events. Press Ctrl+C to exit.");
+    info!("Mesh initialized! Listening for events. Press Ctrl+C to exit.");
 
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
-                println!("\nReceived Ctrl+C, shutting down mesh...");
+                info!("Received Ctrl+C, shutting down mesh...");
                 break;
             }
             event = event_rx.recv() => {
                 match event {
                     Some(MeshEvent::PeerFound(link)) => {
-                        println!("Peer found: {} ({})", link.name(), link.virtual_ipv4());
+                        info!(name = %link.name(), ip = %link.virtual_ipv4(), "Peer found");
                     }
                     Some(MeshEvent::PeerLost(link)) => {
-                        println!("Peer lost: {} ({})", link.name(), link.virtual_ipv4());
+                        info!(name = %link.name(), ip = %link.virtual_ipv4(), "Peer lost");
                     }
                     None => {
-                        println!("Event channel closed.");
+                        info!("Event channel closed");
                         break;
                     }
                 }

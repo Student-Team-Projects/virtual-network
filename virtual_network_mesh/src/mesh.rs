@@ -13,6 +13,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::{CancellationToken, DropGuard};
+use tracing::{info, warn};
 use virtual_network_core::mesh::{MeshConfig, MeshEvent};
 
 use crate::discovery::PeerDiscovery;
@@ -103,8 +104,7 @@ impl virtual_network_core::mesh::Mesh for Mesh {
     fn join(config: MeshConfig) -> anyhow::Result<(Self, mpsc::Receiver<MeshEvent<PeerLink>>)> {
         let mut swarm = Self::new_swarm()?;
 
-        // FIXME: Use proper logging
-        println!("My peer ID is: {}", swarm.local_peer_id());
+        info!(peer_id = %swarm.local_peer_id(), "Mesh swarm initialized");
 
         let shutdown = CancellationToken::new();
         let shutdown_guard = shutdown.clone().drop_guard();
@@ -112,32 +112,35 @@ impl virtual_network_core::mesh::Mesh for Mesh {
 
         let mut _peer_discovery = PeerDiscovery::new(&config.secret);
 
-        // FIXME: Use proper logging
         let task = tokio::spawn(async move {
             let _event_tx = event_tx;
             loop {
                 tokio::select! {
                     biased;
                     _ = shutdown.cancelled() => {
-                        println!("Shutting down mesh swarm loop");
+                        info!("Shutting down mesh swarm loop");
                         break;
                     }
                     event = swarm.select_next_some() => {
                         match event {
                             SwarmEvent::NewListenAddr { address, .. } => {
-                                println!("[Swarm] Listening on: {address}");
+                                info!(%address, "Listening on address");
                             }
 
                             SwarmEvent::ConnectionEstablished { peer_id, endpoint, .. } => {
-                                println!("[Swarm] Connected to peer: {peer_id} at {:?}", endpoint.get_remote_address());
+                                info!(
+                                    %peer_id,
+                                    remote_addr = %endpoint.get_remote_address(),
+                                    "Connected to peer"
+                                );
                             }
 
                             SwarmEvent::OutgoingConnectionError { peer_id, error, .. } => {
-                                println!("[Swarm] Outgoing connection error to {peer_id:?}: {error}");
+                                warn!(?peer_id, %error, "Outgoing connection error");
                             }
 
                             SwarmEvent::ExternalAddrConfirmed { address } => {
-                                println!("[Swarm] Confirmed external address: {address}");
+                                info!(%address, "Confirmed external address");
                             }
 
                             _ => {}
