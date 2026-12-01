@@ -38,16 +38,21 @@ pub enum MeshEvent<MeshPeerLink: PeerLink> {
     PeerLost(Arc<MeshPeerLink>),
 }
 
+#[async_trait]
 pub trait Mesh {
     type MeshPeerLink: PeerLink + 'static;
 
     /// Joins the network and starts discovering peers in the background.
     ///
-    /// Returns the mesh and the receiver for its events. Dropping the mesh leaves the network.
+    /// Returns the mesh and the receiver for its events.
+    /// Call [`Mesh::leave`] for a graceful shutdown.
     /// Must be called from within a tokio runtime.
     fn join(
         config: MeshConfig,
     ) -> anyhow::Result<(Self, mpsc::Receiver<MeshEvent<Self::MeshPeerLink>>)>
     where
         Self: Sized;
+
+    /// Leaves the network and waits for background tasks to finish shutting down.
+    async fn leave(self);
 }

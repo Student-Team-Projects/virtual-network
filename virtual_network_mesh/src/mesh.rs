@@ -1,3 +1,4 @@
+use async_trait::async_trait;
 use libp2p::identity::Keypair;
 use libp2p::{
     Swarm, SwarmBuilder,
@@ -9,7 +10,9 @@ use libp2p::{
     tcp, yamux,
 };
 use std::net::{Ipv4Addr, Ipv6Addr};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+use tokio_util::sync::{CancellationToken, DropGuard};
 use virtual_network_core::mesh::{MeshConfig, MeshEvent};
 
 use crate::discovery::PeerDiscovery;
@@ -21,10 +24,15 @@ struct MeshBehaviour {
     ping: ping::Behaviour,
 }
 
-/// A joined network. Dropping it leaves the network.
+/// A joined network. Call [`virtual_network_core::mesh::Mesh::leave`] for a graceful shutdown.
+///
+/// `Drop` can't be async, so dropping the mesh without calling `leave` still signals shutdown
+/// in the background without waiting for the task to finish.
 pub struct Mesh {
-    /// Tells the background task to leave the network and close all peer links.
-    shutdown: Option<oneshot::Sender<()>>,
+    /// Cancels the background swarm loop when dropped.
+    _shutdown: DropGuard,
+    /// Handle for the background swarm loop task.
+    task: JoinHandle<()>,
 }
 
 impl Mesh {
@@ -77,6 +85,7 @@ impl Mesh {
     }
 }
 
+#[async_trait]
 impl virtual_network_core::mesh::Mesh for Mesh {
     type MeshPeerLink = PeerLink;
 
@@ -86,17 +95,19 @@ impl virtual_network_core::mesh::Mesh for Mesh {
         // FIXME: Use proper logging
         println!("My peer ID is: {}", swarm.local_peer_id());
 
-        let (shutdown_tx, mut shutdown_rx) = oneshot::channel();
+        let shutdown = CancellationToken::new();
+        let shutdown_guard = shutdown.clone().drop_guard();
         let (event_tx, event_rx) = mpsc::channel(64);
 
         let mut _peer_discovery = PeerDiscovery::new(&config.secret);
 
         // FIXME: Use proper logging
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             let _event_tx = event_tx;
             loop {
                 tokio::select! {
-                    _ = &mut shutdown_rx => {
+                    biased;
+                    _ = shutdown.cancelled() => {
                         println!("Shutting down mesh swarm loop");
                         break;
                     }
@@ -125,16 +136,11 @@ impl virtual_network_core::mesh::Mesh for Mesh {
             }
         });
 
-        Ok((Mesh { shutdown: Some(shutdown_tx) }, event_rx))
+        Ok((Mesh { _shutdown: shutdown_guard, task }, event_rx))
     }
-}
 
-impl Drop for Mesh {
-    fn drop(&mut self) {
-        // `Drop` can't be async, so this only signals the background task, which then leaves
-        // the network on its own.
-        if let Some(shutdown) = self.shutdown.take() {
-            let _ = shutdown.send(());
-        }
+    async fn leave(self) {
+        drop(self._shutdown);
+        let _ = self.task.await;
     }
 }

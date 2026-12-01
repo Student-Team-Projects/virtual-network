@@ -12,7 +12,7 @@ async fn main() -> anyhow::Result<()> {
         virtual_ipv4: Ipv4Addr::new(10, 0, 0, 1),
     };
 
-    let (_mesh, mut event_rx) = VirtualMesh::join(config)?;
+    let (mesh, mut event_rx) = VirtualMesh::join(config)?;
 
     println!("Mesh initialized! Listening for events. Press Ctrl+C to exit.");
 
@@ -39,5 +39,6 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
+    mesh.leave().await;
     Ok(())
 }

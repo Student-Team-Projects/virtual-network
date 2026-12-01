@@ -3408,6 +3408,7 @@ dependencies = [
  "async-trait",
  "libp2p",
  "tokio",
+ "tokio-util",
  "virtual_network_core",
 ]
 
