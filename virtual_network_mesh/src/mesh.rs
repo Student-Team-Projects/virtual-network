@@ -1,3 +1,4 @@
+use anyhow::bail;
 use async_trait::async_trait;
 use libp2p::identity::Keypair;
 use libp2p::{
@@ -13,7 +14,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::{CancellationToken, DropGuard};
-use tracing::{info, warn};
+use tracing::{debug, error, info, warn};
 use virtual_network_core::mesh::{MeshConfig, MeshEvent};
 
 use crate::discovery::PeerDiscovery;
@@ -85,13 +86,24 @@ impl Mesh {
         let ipv6_tcp =
             Multiaddr::empty().with(Protocol::Ip6(Ipv6Addr::UNSPECIFIED)).with(Protocol::Tcp(0));
 
-        // TODO: Do not fail if at least one `listen_on` succeeded.
-        //       This is especially important when IPv6 is disabled.
+        let listen_multiaddrs = [ipv4_quic, ipv6_quic, ipv4_tcp, ipv6_tcp];
+        let mut any_ok = false;
 
-        swarm.listen_on(ipv4_quic)?;
-        swarm.listen_on(ipv6_quic)?;
-        swarm.listen_on(ipv4_tcp)?;
-        swarm.listen_on(ipv6_tcp)?;
+        for address in listen_multiaddrs {
+            debug!(%address, "Starting listening");
+            match swarm.listen_on(address.clone()) {
+                Ok(_) => {
+                    any_ok = true;
+                }
+                Err(err) => {
+                    error!(%address, %err, "Failed to start listener");
+                }
+            }
+        }
+
+        if !any_ok {
+            bail!("Failed to start any listener");
+        }
 
         Ok(swarm)
     }
@@ -141,6 +153,14 @@ impl virtual_network_core::mesh::Mesh for Mesh {
 
                             SwarmEvent::ExternalAddrConfirmed { address } => {
                                 info!(%address, "Confirmed external address");
+                            }
+
+                            SwarmEvent::ListenerError { listener_id, error } => {
+                                warn!(?listener_id, %error, "Listener error");
+                            }
+
+                            SwarmEvent::ListenerClosed { listener_id, addresses, reason } => {
+                                warn!(?listener_id, ?addresses, ?reason, "Listener closed");
                             }
 
                             _ => {}
