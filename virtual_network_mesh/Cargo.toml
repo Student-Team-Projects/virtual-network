@@ -5,6 +5,26 @@ edition = "2024"
 
 [dependencies]
 virtual_network_core = { path = "../virtual_network_core" }
-tokio = { version = "1.54.1", features = ["sync"] }
+tokio = { version = "1.54.1", features = ["sync", "rt", "rt-multi-thread", "macros", "signal"] }
+tokio-util = "0.7.20"
+tracing = "0.1.44"
 anyhow = "1.0.104"
 async-trait = "0.1.92"
+libp2p = { version = "0.57.1", features = [
+    "tokio",
+    "quic",
+    "tcp",
+    "noise",
+    "yamux",
+    "identify",
+    "ping",
+    "macros",
+    "kad",
+    "dns",
+    "relay",
+    "dcutr",
+    "rsa",
+] }
+
+[dev-dependencies]
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
