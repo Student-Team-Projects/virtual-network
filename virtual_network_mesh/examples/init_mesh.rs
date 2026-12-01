@@ -19,8 +19,9 @@ async fn main() -> anyhow::Result<()> {
         name: "node-1".to_string(),
         virtual_ipv4: Ipv4Addr::new(10, 0, 0, 1),
     };
+    let identity = VirtualMesh::generate_identity();
 
-    let (mesh, mut event_rx) = VirtualMesh::join(config)?;
+    let (mesh, mut event_rx) = VirtualMesh::join(config, identity)?;
 
     info!("Mesh initialized! Listening for events. Press Ctrl+C to exit.");
 

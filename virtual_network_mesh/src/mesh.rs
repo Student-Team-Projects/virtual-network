@@ -38,8 +38,6 @@ pub struct Mesh {
 
 impl Mesh {
     fn build_network_behaviour(keypair: &Keypair) -> MeshBehaviour {
-        let peer_id = keypair.public().to_peer_id();
-
         let identify_config =
             // TODO: Review `protocol_version` here:
             identify::Config::new("/virtual-network/1.0.0".to_string(), keypair.public())
@@ -51,8 +49,8 @@ impl Mesh {
         MeshBehaviour { identify, ping }
     }
 
-    fn new_swarm() -> anyhow::Result<Swarm<MeshBehaviour>> {
-        let mut swarm = SwarmBuilder::with_new_identity()
+    fn new_swarm(keypair: Keypair) -> anyhow::Result<Swarm<MeshBehaviour>> {
+        let mut swarm = SwarmBuilder::with_existing_identity(keypair)
             .with_tokio()
             .with_tcp(
                 tcp::Config::default().nodelay(true),
@@ -112,8 +110,17 @@ impl Mesh {
 impl virtual_network_core::mesh::Mesh for Mesh {
     type MeshPeerLink = PeerLink;
 
-    fn join(config: MeshConfig) -> anyhow::Result<(Self, mpsc::Receiver<MeshEvent<PeerLink>>)> {
-        let mut swarm = Self::new_swarm()?;
+    type Identity = Keypair;
+
+    fn generate_identity() -> Self::Identity {
+        Keypair::generate_ed25519()
+    }
+
+    fn join(
+        config: MeshConfig,
+        identity: Self::Identity,
+    ) -> anyhow::Result<(Self, mpsc::Receiver<MeshEvent<PeerLink>>)> {
+        let mut swarm = Self::new_swarm(identity)?;
 
         info!(peer_id = %swarm.local_peer_id(), "Mesh swarm initialized");
 

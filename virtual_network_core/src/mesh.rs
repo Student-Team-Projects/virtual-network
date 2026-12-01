@@ -42,6 +42,9 @@ pub enum MeshEvent<MeshPeerLink: PeerLink> {
 pub trait Mesh: Send {
     type MeshPeerLink: PeerLink + 'static;
 
+    /// Private credentials representing a specific peer
+    type Identity: Clone + Send + Sync + 'static;
+
     /// Joins the network and starts discovering peers in the background.
     ///
     /// Returns the mesh and the receiver for its events.
@@ -49,10 +52,14 @@ pub trait Mesh: Send {
     /// Must be called from within a tokio runtime.
     fn join(
         config: MeshConfig,
+        identity: Self::Identity,
     ) -> anyhow::Result<(Self, mpsc::Receiver<MeshEvent<Self::MeshPeerLink>>)>
     where
         Self: Sized;
 
     /// Leaves the network and waits for background tasks to finish shutting down.
     async fn leave(self);
+
+    /// Generate new random credentials representing a specific peer
+    fn generate_identity() -> Self::Identity;
 }
