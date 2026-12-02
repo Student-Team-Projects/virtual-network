@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+anyhow = "1.0.104"
+rand = "0.8"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "sync"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 virtual_network_core = { path = "../virtual_network_core" }
 virtual_network_driver = { path = "../virtual_network_driver" }
 virtual_network_mesh = { path = "../virtual_network_mesh" }
