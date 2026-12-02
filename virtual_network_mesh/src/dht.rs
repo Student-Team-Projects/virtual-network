@@ -1,6 +1,7 @@
 use libp2p::core::{Endpoint, transport::PortUse};
 use libp2p::kad::store::RecordStore;
 use libp2p::kad::{Config, Mode};
+use libp2p::multihash::Multihash;
 use libp2p::swarm::{
     ConnectionDenied, ConnectionId, FromSwarm, NetworkBehaviour, THandler, THandlerInEvent,
     THandlerOutEvent, ToSwarm,
@@ -10,8 +11,10 @@ use libp2p::{
     kad::{self, QueryId, RecordKey, store::MemoryStore},
     multiaddr::Protocol,
 };
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::task::{Context, Poll};
+use std::time::Duration;
 use tracing::debug;
 
 const AMINO_BOOTSTRAP_NODES: &[&str] = &[
@@ -41,8 +44,12 @@ pub enum DhtEvent {
     RoutingUpdated { peer: PeerId, addresses: Vec<Multiaddr> },
 }
 
+const SHA2_256_MULTIHASH_CODE: u64 = 0x12;
+const NETWORK_ID_PREFIX: &[u8] = b"tcsuj-virtual-network/amino-dht-network-id:";
+
 pub struct DhtBehaviour {
     kademlia: kad::Behaviour<MemoryStore>,
+    network_multihash: Multihash<64>,
 }
 
 impl DhtBehaviour {
@@ -57,8 +64,19 @@ impl DhtBehaviour {
         );
     }
 
-    pub fn new(peer_id: PeerId) -> Self {
-        let config = Config::new(StreamProtocol::new("/ipfs/kad/1.0.0"));
+    fn network_multihash(network_id: &str) -> Multihash<64> {
+        let mut hasher = Sha256::new();
+        hasher.update(NETWORK_ID_PREFIX);
+        hasher.update(network_id.as_bytes());
+        let digest = hasher.finalize();
+
+        Multihash::<64>::wrap(SHA2_256_MULTIHASH_CODE, &digest)
+            .expect("SHA-256 digest should fit in 64-byte multihash")
+    }
+
+    pub fn new(peer_id: PeerId, network_id: &str) -> Self {
+        let mut config = Config::new(StreamProtocol::new("/ipfs/kad/1.0.0"));
+        config.set_provider_publication_interval(Some(Duration::from_mins(30)));
         let store = MemoryStore::new(peer_id.clone());
 
         let mut kademlia = kad::Behaviour::with_config(peer_id, store, config);
@@ -66,7 +84,9 @@ impl DhtBehaviour {
 
         Self::add_bootstrap_nodes(&mut kademlia);
 
-        Self { kademlia }
+        let network_multihash = Self::network_multihash(network_id);
+
+        Self { kademlia, network_multihash }
     }
 
     /// Seeds Kademlia with public Amino bootstrap nodes and triggers routing table population.
@@ -76,8 +96,8 @@ impl DhtBehaviour {
     }
 
     /// Publishes this node as a provider for an arbitrary key
-    fn provide(&mut self, _key: RecordKey) -> anyhow::Result<QueryId> {
-        todo!()
+    fn provide(&mut self, key: RecordKey) -> anyhow::Result<QueryId> {
+        Ok(self.kademlia.start_providing(key)?)
     }
 
     /// Queries the DHT for providers of an arbitrary key

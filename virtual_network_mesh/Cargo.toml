@@ -25,6 +25,7 @@ libp2p = { version = "0.57.1", features = [
     "dcutr",
     "rsa",
 ] }
+sha2 = "0.11.3"
 
 [dev-dependencies]
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
