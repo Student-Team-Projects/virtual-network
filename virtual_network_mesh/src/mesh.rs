@@ -148,15 +148,15 @@ impl virtual_network_core::mesh::Mesh for Mesh {
                             }
 
                             SwarmEvent::ConnectionEstablished { peer_id, endpoint, .. } => {
-                                info!(
+                                debug!(
                                     %peer_id,
                                     remote_addr = %endpoint.get_remote_address(),
-                                    "Connected to peer"
+                                    "Connected to libp2p peer",
                                 );
                             }
 
                             SwarmEvent::OutgoingConnectionError { peer_id, error, .. } => {
-                                warn!(?peer_id, %error, "Outgoing connection error");
+                                debug!(?peer_id, %error, "Outgoing connection error");
                             }
 
                             SwarmEvent::ExternalAddrConfirmed { address } => {
