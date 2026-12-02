@@ -38,22 +38,24 @@ pub struct Mesh {
 }
 
 impl Mesh {
-    fn build_network_behaviour(keypair: &Keypair) -> MeshBehaviour {
+    fn build_network_behaviour(keypair: &Keypair, network_id: &str) -> MeshBehaviour {
         let peer_id = keypair.public().to_peer_id();
 
         let identify_config =
             // TODO: Review `protocol_version` here:
             identify::Config::new("/virtual-network/1.0.0".to_string(), keypair.public())
                 // Avoid sharing own addresses to unauthenticated peers
-                .with_hide_listen_addrs(true);
+                // FIXME: This does not actually prevent sharing confirmed public addresses
+                .with_hide_listen_addrs(true)
+                .with_push_listen_addr_updates(true);
         let identify = identify::Behaviour::new(identify_config);
         let ping = ping::Behaviour::new(ping::Config::default());
-        let dht = DhtBehaviour::new(peer_id);
+        let dht = DhtBehaviour::new(peer_id, network_id);
 
         MeshBehaviour { identify, ping, dht }
     }
 
-    fn new_swarm(keypair: Keypair) -> anyhow::Result<Swarm<MeshBehaviour>> {
+    fn new_swarm(keypair: Keypair, network_id: &str) -> anyhow::Result<Swarm<MeshBehaviour>> {
         let mut swarm = SwarmBuilder::with_existing_identity(keypair)
             .with_tokio()
             .with_tcp(
@@ -68,7 +70,7 @@ impl Mesh {
             .with_quic()
             .with_dns()?
             // .with_relay_client(noise::Config::new, yamux::Config::default)?
-            .with_behaviour(|keypair| Self::build_network_behaviour(keypair))?
+            .with_behaviour(|keypair| Self::build_network_behaviour(keypair, network_id))?
             .build();
 
         let ipv4_quic = Multiaddr::empty()
@@ -124,7 +126,10 @@ impl virtual_network_core::mesh::Mesh for Mesh {
         config: MeshConfig,
         identity: Self::Identity,
     ) -> anyhow::Result<(Self, mpsc::Receiver<MeshEvent<PeerLink>>)> {
-        let mut swarm = Self::new_swarm(identity)?;
+        let mut swarm = Self::new_swarm(
+            identity,
+            &config.secret, /* FIXME: Don't use secret as the network ID directly */
+        )?;
 
         info!(peer_id = %swarm.local_peer_id(), "Mesh swarm initialized");
 
