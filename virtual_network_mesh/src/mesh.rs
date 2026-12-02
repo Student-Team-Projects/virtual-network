@@ -1,3 +1,5 @@
+use crate::dht::DhtBehaviour;
+use crate::link::PeerLink;
 use anyhow::bail;
 use async_trait::async_trait;
 use libp2p::identity::Keypair;
@@ -17,12 +19,11 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::{debug, error, info, warn};
 use virtual_network_core::mesh::{MeshConfig, MeshEvent};
 
-use crate::link::PeerLink;
-
 #[derive(NetworkBehaviour)]
 struct MeshBehaviour {
     identify: identify::Behaviour,
     ping: ping::Behaviour,
+    dht: DhtBehaviour,
 }
 
 /// A joined network. Call [`virtual_network_core::mesh::Mesh::leave`] for a graceful shutdown.
@@ -38,6 +39,8 @@ pub struct Mesh {
 
 impl Mesh {
     fn build_network_behaviour(keypair: &Keypair) -> MeshBehaviour {
+        let peer_id = keypair.public().to_peer_id();
+
         let identify_config =
             // TODO: Review `protocol_version` here:
             identify::Config::new("/virtual-network/1.0.0".to_string(), keypair.public())
@@ -45,8 +48,9 @@ impl Mesh {
                 .with_hide_listen_addrs(true);
         let identify = identify::Behaviour::new(identify_config);
         let ping = ping::Behaviour::new(ping::Config::default());
+        let dht = DhtBehaviour::new(peer_id);
 
-        MeshBehaviour { identify, ping }
+        MeshBehaviour { identify, ping, dht }
     }
 
     fn new_swarm(keypair: Keypair) -> anyhow::Result<Swarm<MeshBehaviour>> {

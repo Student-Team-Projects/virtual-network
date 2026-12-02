@@ -1,3 +1,4 @@
+mod dht;
 mod link;
 mod mesh;
 pub mod mock_link;
