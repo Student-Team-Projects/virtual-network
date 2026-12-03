@@ -1871,7 +1871,7 @@ dependencies = [
  "libp2p-core",
  "libp2p-identity",
  "libp2p-swarm",
- "rand",
+ "rand 0.10.4",
  "tracing",
 ]
 
