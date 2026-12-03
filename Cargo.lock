@@ -3549,6 +3549,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "libp2p",
+ "sha2",
  "tokio",
  "tokio-util",
  "tracing",
