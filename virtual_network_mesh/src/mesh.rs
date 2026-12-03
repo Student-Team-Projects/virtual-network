@@ -17,12 +17,14 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::{debug, error, info, warn};
 use virtual_network_core::mesh::{MeshConfig, MeshEvent};
 
-use crate::link::PeerLink;
+use crate::auth::{self, Auth, AuthEvent, PeerInfo};
+use crate::tunnel::{PeerLink, Tunnels};
 
 #[derive(NetworkBehaviour)]
 struct MeshBehaviour {
     identify: identify::Behaviour,
     ping: ping::Behaviour,
+    stream: libp2p_stream::Behaviour,
 }
 
 /// A joined network. Call [`virtual_network_core::mesh::Mesh::leave`] for a graceful shutdown.
@@ -45,8 +47,9 @@ impl Mesh {
                 .with_hide_listen_addrs(true);
         let identify = identify::Behaviour::new(identify_config);
         let ping = ping::Behaviour::new(ping::Config::default());
+        let stream = libp2p_stream::Behaviour::new();
 
-        MeshBehaviour { identify, ping }
+        MeshBehaviour { identify, ping, stream }
     }
 
     fn new_swarm(keypair: Keypair) -> anyhow::Result<Swarm<MeshBehaviour>> {
@@ -128,14 +131,30 @@ impl virtual_network_core::mesh::Mesh for Mesh {
         let shutdown_guard = shutdown.clone().drop_guard();
         let (event_tx, event_rx) = mpsc::channel(64);
 
+        let control = swarm.behaviour().stream.new_control();
+        let local_peer_id = *swarm.local_peer_id();
+        let local = PeerInfo { name: config.name, virtual_ipv4: config.virtual_ipv4 };
+        let mut auth = Auth::new(control.clone(), local_peer_id, local, shutdown.clone())?;
+        let mut tunnels = Tunnels::new(control, local_peer_id, event_tx, shutdown.clone())?;
+
         let task = tokio::spawn(async move {
-            let _event_tx = event_tx;
             loop {
                 tokio::select! {
                     biased;
                     _ = shutdown.cancelled() => {
                         info!("Shutting down mesh swarm loop");
                         break;
+                    }
+                    event = auth.next() => match event {
+                        AuthEvent::Authenticated { peer, info } => tunnels.peer_ready(peer, info),
+                        AuthEvent::Failed { peer } => {
+                            // Closing the connection resets both sides through `ConnectionClosed`,
+                            // so they can't keep disagreeing on whether the peer is authenticated.
+                            let _ = swarm.disconnect_peer_id(peer);
+                        }
+                    },
+                    Some(peer) = tunnels.handle_next() => {
+                        let _ = swarm.disconnect_peer_id(peer);
                     }
                     event = swarm.select_next_some() => {
                         match event {
@@ -149,6 +168,11 @@ impl virtual_network_core::mesh::Mesh for Mesh {
                                     remote_addr = %endpoint.get_remote_address(),
                                     "Connected to peer"
                                 );
+                            }
+
+                            SwarmEvent::ConnectionClosed { peer_id, num_established: 0, .. } => {
+                                auth.peer_disconnected(peer_id);
+                                tunnels.peer_disconnected(peer_id);
                             }
 
                             SwarmEvent::OutgoingConnectionError { peer_id, error, .. } => {
@@ -167,11 +191,25 @@ impl virtual_network_core::mesh::Mesh for Mesh {
                                 warn!(?listener_id, ?addresses, ?reason, "Listener closed");
                             }
 
+                            SwarmEvent::Behaviour(MeshBehaviourEvent::Identify(
+                                identify::Event::Received { peer_id, info, .. },
+                            )) => {
+                                // Only peers running our software are worth authenticating.
+                                if info.protocols.contains(&auth::PROTOCOL) {
+                                    auth.start(peer_id);
+                                }
+                            }
+
                             _ => {}
                         }
                     }
                 }
             }
+
+            // Their tasks were cancelled together with the loop, so this only waits for them to
+            // close their streams.
+            auth.closed().await;
+            tunnels.closed().await;
         });
 
         Ok((Mesh { _shutdown: shutdown_guard, task }, event_rx))
